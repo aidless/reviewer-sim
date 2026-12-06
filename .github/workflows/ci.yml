@@ -23,6 +23,7 @@ concurrency:
 jobs:
 
   syntax:
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -62,6 +63,7 @@ jobs:
         run: python -m pytest tests/ -o addopts="" -q
 
   mutation-control:
+    timeout-minutes: 30
     # Proves the syntax gate can fail.
     runs-on: ubuntu-latest
     steps:
@@ -83,6 +85,7 @@ jobs:
           echo 'OK: the gate rejected the injected syntax error'
 
   secret-scan:
+    timeout-minutes: 30
     # .gitleaks.toml and .pre-commit-config.yaml are present, but a pre-commit
     # hook is opt-in, missing from a fresh clone (.git/hooks holds only *.sample),
     # bypassable with `git commit --no-verify`, and only ever inspects staged
