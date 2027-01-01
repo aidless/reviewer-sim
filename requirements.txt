@@ -9,9 +9,10 @@ tenacity
 requests>=2.34.2
 aiohttp>=3.9.0
 markitdown
-# Pinned: 2.0 is an intentional empty shim (the 4llm code moved into pymupdf
-# 2.x), so an unpinned install of 2.0 leaves `import pymupdf4llm` broken.
-pymupdf4llm==1.28.2
+# Keep the pre-2.x build on older interpreters. 2.1 includes the Markdown API
+# and requires matching PyMuPDF and layout versions on Python 3.11+.
+pymupdf4llm==1.28.2; python_version < "3.11"
+pymupdf4llm==2.1; python_version >= "3.11"
 arxiv
 
 # Web Dashboard
