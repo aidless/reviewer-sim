@@ -23,6 +23,45 @@ A domain-agnostic, multi-agent LLM system for structured academic paper review. 
 
 **Blog article:** https://c3.unu.edu/blog/from-months-to-days-ai-assisted-peer-review-with-human-oversight
 
+## What This Proves / Does Not Prove
+
+**This project proves (as an engineering demonstration):**
+
+- A multi-agent LLM pipeline can be configured to ingest a PDF, decompose an
+  evaluation into named criteria, score each criterion on a configurable
+  numeric scale with evidence quotes, and synthesize a weighted overall score
+  plus a recommendation — with the full weight/scale/threshold logic being
+  deterministic and unit-testable (see `tests/`).
+- The score → recommendation mapping is a pure function of configurable
+  thresholds (sorted descending, first match wins), and the weights are
+  validated to sum to 100. This logic is exercised offline by
+  `tests/test_scoring.py` and `tests/test_config_loader.py` (38 tests pass).
+- Cross-model adjudication (`judge_conflicts.py`) and literature grounding are
+  wired in as optional stages.
+
+**This project does NOT prove:**
+
+- That LLM-generated review scores are *valid* or *calibrated* measures of
+  paper quality. The scores are model judgments against prompt-defined
+  criteria, not measurements validated against any ground-truth labels.
+  There is no inter-rater reliability, no human-label correlation, and no
+  calibration study in this repository. A score of 43.2 is a model's opinion
+  with a documented rationale, not an objective quality estimate.
+- That the AI's accept/reject recommendation should be used as the decision.
+  **The final decision is always made by a human.** The system is designed to
+  *surface* disagreements and evidence, not to *replace* reviewers.
+- That literature grounding retrieves a complete or unbiased baseline. The
+  librarian queries Semantic Scholar / Arxiv / World Bank with generated
+  keywords and a rate limit; recall, precision, and domain coverage are not
+  benchmarked here.
+- Any claim about a specific paper being "good" or "bad." The bundled
+  `my_first_review/` outputs (e.g., the 43.2 and 30.4 scores for the
+  resampling-calibration paper) are one run's outputs, not a verdict.
+
+This is a **fail-closed** design: where the pipeline cannot verify (no
+ground-truth calibration, no reliability data), it declines to assert validity
+rather than implying it.
+
 ## Worked Example (real output, committed in-repo)
 
 `my_first_review/` holds one end-to-end run (DeepSeek `deepseek-v4-pro`, 2026-06-28).
@@ -31,6 +70,7 @@ The consolidated CSV row, extracted with the actual file in-repo:
 ```
 $ tail -1 my_first_review/outputs/reports/consolidated_reviews_20260628_211226.csv | cut -d, -f1,5,6,7,8
 main_1,30.4,拒稿,0.96,0.22231965599999998
+
 # (paper_filename, overall_score, recommendation, confidence, total_cost_usd)
 ```
 
@@ -345,6 +385,53 @@ Each paper is evaluated per criterion (8 criteria = 8 extraction calls) plus one
 
 Always test with 5-10 papers first to verify your criteria and estimate costs before committing to a full batch.
 
+## Reproducibility
+
+This repository is a **documentation + offline-testable-logic** deliverable: the
+LLM calls require API keys and network, but the scoring/config logic does not.
+Everything below can be re-run from a clean checkout.
+
+### Tests
+
+```bash
+# From the repo root. No API keys, no network.
+python -m pytest tests/ -o addopts="" -q
+```
+
+This runs 38 offline tests covering:
+
+- `tests/test_config_loader.py` — criteria weights sum to 100 (global
+  `config/criteria.yaml` and the bundled `my_first_review/input/criteria.yaml`),
+  thresholds sort descending, default thresholds sane.
+- `tests/test_helpers.py` — model-name sanitization, weight-table rendering,
+  config hashing, and the novelty score adjustment (bonus/penalty/clamping).
+- `tests/test_scoring.py` — `calculate_recommendation` reproduces the exact
+  score → recommendation mapping for both the machine-learning run (85/65/45/0)
+  and the development-economics default (85/70/50/0), including boundary cases.
+
+### Where the numbers come from
+
+- **Review scores** (e.g., the `43.2` and `30.4` in
+  `my_first_review/outputs/reports/`) were produced by a live run on
+  `2026-06-28` with DeepSeek V4 Pro, saved as CSV under
+  `my_first_review/outputs/reports/consolidated_reviews_*.csv`. To regenerate
+  them you must re-run the LLM pipeline (requires `DEEPSEEK_API_KEY`); the
+  offline test suite does not regenerate these because they are model outputs.
+- **The scoring formula** is deterministic and re-derivable:
+  `final_score = (Σ per-criterion weighted score / Σ weights) × 100`, then the
+  highest threshold `t` with `final_score >= t` sets the recommendation
+  (`agents/agent_synthesizer.py:calculate_recommendation`). The offline tests
+  in `tests/test_scoring.py` re-derive both the 100-point and boundary cases.
+- **Criteria weights** are read from `criteria.yaml`; both bundled configs sum
+  to 100 (asserted in `tests/test_config_loader.py`).
+
+### Honest absence
+
+There is **no benchmark** in this repository measuring review quality against
+ground truth, and **no calibration** of scores. The bundled output CSVs are
+model judgments, not validated measurements. See "What This Proves / Does Not
+Prove" above.
+
 ## License
 
 [MIT](LICENSE)
@@ -361,3 +448,31 @@ Always test with 5-10 papers first to verify your criteria and estimate costs be
 | `config/` | criteria / prompts / literature_sources / 模型成本模板 |
 | `my_first_review/` | 仓库内真实跑通的完整示例（12 份评审 + 3 份汇总 CSV） |
 | `docs/` | CLI demo GIF + dashboard 截图 |
+
+## 验收题库与复算
+
+`eval/cases.jsonl` 是 20 条可执行验收题，覆盖十二个口径：配置与权重
+（`config/criteria`）、加权计分与推荐映射（`synthesizer/scoring`、
+`synthesizer/thresholds`）、文件名清洗与新颖度调整（`helpers/normalize`、
+`helpers/novelty`）、配置哈希（`config/hash`）、token 预算与 prompt 前缀缓存
+（`llm/token-budget`、`llm/prompt-cache`）、入库元数据与文件哈希
+（`ingestor/metadata`、`ingestor/hash`）、进度事件（`progress/events`）与
+数据模型校验（`data_models/validation`）。20 条全部是 `expr` / `raises`，
+期望值不是抄文档，而是**调用本仓库模块现算**：
+
+```bash
+python3 eval/run_cases.py            # 20/20 cases passed
+python3 eval/run_cases.py --save     # 顺带把结果写进 eval/run-report.json
+python3 eval/run_cases.py --selftest # 篡改第一条期望值，必须变红（19/20）
+```
+
+**数字如何复算**：`eval/run-report.json` 里每条 case 都带 `id` / `axis` /
+`detail`，把 `detail` 与 `cases.jsonl` 的 `verify` 代码一起看，就能从源码
+复现该数字（例如 `SYN-01` 的 80.0 来自 `calculate_recommendation` 对
+`Σ(score/5×weight)/Σweight×100` 的计算）；`--save` 重跑一次即可重建整份
+报告，不需要手工抄数。`expr` 题按 int/float 容差 1e-9 比较，`raises` 题
+断言异常类名（`FileNotFoundError`、`ValidationError`）。
+
+**失败归因**：`run_cases.py` 不只报通过率，失败时按 `axis` 汇总（例如
+`config/criteria: 1 条 —— CFG-01`），直接指出是哪个模块的哪个口径坏了；
+`--selftest` 必须打印 `19/20` 且归因到被篡改的那条，否则这套题是装饰。
