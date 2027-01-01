@@ -1,12 +1,9 @@
 # CI for reviewer-sim
 #
-# Scope note, verified against the tree on 2026-10-05: this repository has no test
-# suite. pytest.ini points testpaths at tests/, but that directory does not exist and
-# no test_*.py file is tracked anywhere in the repository. `pytest -q` therefore exits
-# 5 ("no tests ran"), which is not a failure of the code — it is an absence of tests.
-# The 20 modules under core/ and agents/ are real code, so CI checks them the honest
-# way available: they must all compile, and the CLI entry points must import cleanly
-# (import is checked without executing, so no API keys or network are needed).
+# `make check` is the offline gate: pytest, eval/run_cases.py (including the
+# stored-run recompute), a self-test that must go red, and a README drift
+# check. No API key and no LLM call. The import step still compiles core/ and
+# agents/ so a syntax or import break fails before the numeric check.
 name: CI
 
 on:
@@ -15,13 +12,20 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
 
   syntax:
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.12"
           cache: pip
@@ -53,21 +57,16 @@ jobs:
               sys.exit("import failures:\n  " + "\n  ".join(bad))
           PY
 
-      - name: Report the absent test suite as a warning
-        run: |
-          if [ ! -d tests ] && ! git ls-files | grep -q '^test.*\.py$'; then
-            echo "::warning::no test suite is tracked in this repository"
-            echo "::warning::(pytest.ini sets testpaths = tests, but tests/ does"
-            echo "::warning::not exist). CI verifies compilation and importability."
-          fi
-          echo "OK (advisory only)"
+      - name: Offline check (pytest, eval cases, README drift)
+        run: make check
 
   mutation-control:
+    timeout-minutes: 30
     # Proves the syntax gate can fail.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.12"
       - name: Introduce a syntax error and require a non-zero exit
@@ -84,6 +83,7 @@ jobs:
           echo 'OK: the gate rejected the injected syntax error'
 
   secret-scan:
+    timeout-minutes: 30
     # .gitleaks.toml and .pre-commit-config.yaml are present, but a pre-commit
     # hook is opt-in, missing from a fresh clone (.git/hooks holds only *.sample),
     # bypassable with `git commit --no-verify`, and only ever inspects staged
@@ -93,7 +93,7 @@ jobs:
       contents: read
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           # Full history: a key leaked in an old commit is still a live key.
           fetch-depth: 0
