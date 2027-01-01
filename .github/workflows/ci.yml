@@ -14,13 +14,18 @@ on:
 
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
 
   syntax:
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.12"
           cache: pip
@@ -56,11 +61,12 @@ jobs:
         run: make check
 
   mutation-control:
+    timeout-minutes: 30
     # Proves the syntax gate can fail.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.12"
       - name: Introduce a syntax error and require a non-zero exit
@@ -77,6 +83,7 @@ jobs:
           echo 'OK: the gate rejected the injected syntax error'
 
   secret-scan:
+    timeout-minutes: 30
     # .gitleaks.toml and .pre-commit-config.yaml are present, but a pre-commit
     # hook is opt-in, missing from a fresh clone (.git/hooks holds only *.sample),
     # bypassable with `git commit --no-verify`, and only ever inspects staged
@@ -86,7 +93,7 @@ jobs:
       contents: read
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           # Full history: a key leaked in an old commit is still a live key.
           fetch-depth: 0

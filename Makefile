@@ -1,3 +1,4 @@
+export LITELLM_LOCAL_MODEL_COST_MAP := True
 # Offline gate. No API key. `make check` recomputes the README numbers.
 .PHONY: test eval check
 
