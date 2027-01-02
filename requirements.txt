@@ -7,7 +7,7 @@ openpyxl
 python-docx
 tenacity
 requests>=2.34.2
-aiohttp>=3.9.0
+aiohttp>=3.14.5
 markitdown
 # Keep the pre-2.x build on older interpreters. 2.1 includes the Markdown API
 # and requires matching PyMuPDF and layout versions on Python 3.11+.
