@@ -19,7 +19,7 @@ arxiv
 fastapi>=0.170.4
 uvicorn>=0.58.0
 sse-starlette>=1.0.0; python_version < "3.11"
-sse-starlette>=3.7.0; python_version >= "3.11"
+sse-starlette>=4.0.3; python_version >= "3.11"
 
 # Testing
 pytest>=9.2.0
