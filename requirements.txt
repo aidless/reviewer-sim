@@ -17,7 +17,7 @@ arxiv
 
 # Web Dashboard
 fastapi>=0.170.4
-uvicorn>=0.54.0
+uvicorn>=0.58.0
 sse-starlette>=1.0.0; python_version < "3.11"
 sse-starlette>=3.7.0; python_version >= "3.11"
 
