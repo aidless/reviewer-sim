@@ -12,7 +12,7 @@ markitdown
 # Keep the pre-2.x build on older interpreters. 2.1 includes the Markdown API
 # and requires matching PyMuPDF and layout versions on Python 3.11+.
 pymupdf4llm==1.28.2; python_version < "3.11"
-pymupdf4llm==2.1; python_version >= "3.11"
+pymupdf4llm==2.3; python_version >= "3.11"
 arxiv
 
 # Web Dashboard
